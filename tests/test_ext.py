@@ -450,10 +450,52 @@ class TestInternationalization:
         assert list(
             babel_extract(source, ("gettext", "ngettext", "_"), ["trans", ":"], {})
         ) == [
-            (3, "gettext", "Hello World", ["first"]),
-            (4, "gettext", "Hello World", ["second"]),
-            (6, "ngettext", ("%(users)s user", "%(users)s users", None), ["third"]),
+            (3, "gettext", "Hello World", ["trans first"]),
+            (4, "gettext", "Hello World", ["trans second"]),
+            (6, "ngettext", ("%(users)s user", "%(users)s users", None), [": third"]),
         ]
+
+    @pytest.mark.parametrize("strip_comment_tags", [False, True])
+    def test_comment_extract_strip_tags(self, strip_comment_tags):
+        babel_extract_mod = pytest.importorskip("babel.messages.extract")
+        from jinja2.ext import babel_extract
+
+        source = BytesIO(
+            b"""
+            {# Translators: Same note #}
+            {{ _("Probe") }}
+            {#   Translators:   padded note   #}
+            {{ _("Second") }}
+            {#: third #}
+            {{ _("Third") }}
+            ## Translators: line note
+            {{ _("Fourth") }}
+            """
+        )
+        extracted = list(
+            babel_extract_mod.extract(
+                babel_extract,
+                source,
+                comment_tags=["Translators:", ":"],
+                options={"line_comment_prefix": "##"},
+                strip_comment_tags=strip_comment_tags,
+            )
+        )
+        comments = [item[2] for item in extracted]
+        if strip_comment_tags:
+            assert comments == [
+                ["Same note"],
+                ["padded note"],
+                ["third"],
+                ["line note"],
+            ]
+        else:
+            assert comments == [
+                ["Translators: Same note"],
+                ["Translators:   padded note"],
+                [": third"],
+                ["Translators: line note"],
+            ]
 
     def test_extract_context(self):
         from jinja2.ext import babel_extract
